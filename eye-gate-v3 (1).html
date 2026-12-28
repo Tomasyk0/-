@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<title>…</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{height:100%;overflow:hidden;background:#000;font-family:"Courier New",monospace}
+canvas{position:fixed;inset:0;width:100%;height:100%}
+#gate{position:fixed;left:50%;bottom:13%;transform:translateX(-50%);display:flex;align-items:center;gap:14px;transition:opacity .6s}
+#field{position:relative;width:min(340px,70vw);height:54px;border:1px solid #eee;background:#000;display:flex;align-items:center;justify-content:center;gap:9px;cursor:text}
+#field.idle{animation:blink 1.1s infinite}
+@keyframes blink{50%{border-color:#333;box-shadow:none}0%,100%{box-shadow:0 0 18px #ffffff44}}
+#field.bad{border-color:#fff;animation:shake .4s}
+@keyframes shake{25%{transform:translateX(-9px)}75%{transform:translateX(9px)}}
+#field input{position:absolute;inset:0;opacity:0;width:100%;font-size:16px;cursor:text}
+.dot{width:10px;height:10px;border-radius:50%;background:#fff;box-shadow:0 0 8px #eee;flex:none}
+#hint{color:#888;letter-spacing:3px;font-size:14px;pointer-events:none}
+#msg{position:fixed;width:100%;bottom:7%;text-align:center;color:#888;font-size:14px}
+#lock{width:34px;height:44px;position:absolute;right:-48px;top:-4px;opacity:0;transform:translateY(-60px) rotate(-25deg);transition:.6s cubic-bezier(.3,1.8,.5,1)}
+.locked #lock{opacity:1;transform:none}
+.locked #field{border-color:#fff;cursor:not-allowed;animation:none;opacity:.5}
+.locked input{pointer-events:none}
+#hud{position:fixed;left:0;top:0;width:580px;height:590px;transform-origin:0 0;display:none;color:#ccc;font-size:11px;line-height:1.4}
+#tilt{width:100%;height:100%;display:grid;grid-template-columns:150px 260px 150px;grid-template-rows:repeat(6,1fr);gap:8px;transform:perspective(1100px) rotateY(13deg)}
+.p{border:1px solid #555;padding:6px;overflow:hidden;white-space:pre;position:relative;background:#030303;animation:on .7s both}
+.p b{display:inline-block;background:#ddd;color:#000;padding:0 8px;margin-bottom:3px}
+.p canvas{position:static;display:block;width:100%;height:auto}
+@keyframes on{0%{opacity:0;transform:scaleY(.02)}55%{opacity:1}65%{opacity:.2}100%{opacity:1;transform:none}}
+#gate{top:calc(var(--vh,100vh)*.74);bottom:auto}
+#msg{top:calc(var(--vh,100vh)*.88);bottom:auto;padding:0 12px}
+#field{width:min(340px,66vw)}
+#hud.tall{width:370px;height:640px}
+.tall #tilt{grid-template-columns:1fr 1fr;grid-template-rows:200px 140px repeat(3,1fr);transform:none}
+.tall .p{grid-area:auto!important}
+.tall .p:nth-child(3){grid-column:1/3!important}
+.tall #dna{height:150px;object-fit:contain}
+#msg{display:flex;justify-content:center;gap:26px;font-size:24px;color:#fff}
+#msg span{text-shadow:0 0 10px #fff;transition:.5s}
+#msg .used{opacity:.18;text-shadow:none}
+/* спокойное и яркое свечение плашки */
+#field{-webkit-tap-highlight-color:transparent;border-width:2px;will-change:box-shadow}
+#field.idle{animation:breathe 2.8s ease-in-out infinite}
+@keyframes breathe{0%,100%{border-color:#fff;box-shadow:0 0 22px #fff8}50%{border-color:#aaa;box-shadow:0 0 8px #fff4}}
+#gate{z-index:2}
+#hint{color:#ddd;text-shadow:0 0 6px #fff8}
+.dot{width:13px;height:13px;box-shadow:0 0 6px #fff,0 0 14px #fff}
+#msg .used,#msg span:not(.used)~span{display:none}
+#msg span{animation:digit .5s ease-out}
+@keyframes digit{from{opacity:0;transform:scale(1.8)}}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="hud"><div id="tilt"><div class="p" style="grid-area:1/1/5/2;animation-delay:0.0s"><b>TRACE</b><div id="log"></div></div><div class="p" style="grid-area:1/2/5/3;animation-delay:0.15s"><b>OBJ:DNA-HELIX</b><canvas id="dna" width="248" height="330"></canvas><div id="yaw"></div></div><div class="p" style="grid-area:5/1/7/3;animation-delay:0.3s"><b>TERMINAL</b><div id="term"></div></div><div class="p" style="grid-area:1/3/2/4;animation-delay:0.3s"><b>CPU.CORES</b><div id="cpu"></div></div><div class="p" style="grid-area:2/3/3/4;animation-delay:0.44999999999999996s"><b>NET.TRAFFIC</b><canvas id="net" width="136" height="68"></canvas></div><div class="p" style="grid-area:3/3/4/4;animation-delay:0.6s"><b>INTRUSION</b><canvas id="br" width="136" height="68"></canvas></div><div class="p" style="grid-area:4/3/5/4;animation-delay:0.75s"><b>SIGNAL</b><canvas id="sig" width="136" height="68"></canvas></div><div class="p" style="grid-area:5/3/6/4;animation-delay:0.8999999999999999s"><b>MEM.DUMP</b><div id="mem"></div></div><div class="p" style="grid-area:6/3/7/4;animation-delay:1.05s"><b>NODES</b><div id="nod"></div></div></div></div>
+<div id="gate">
+  <label id="field" class="idle">
+    <input id="pw" type="password" maxlength="14" enterkeyhint="go" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Пароль">
+    <span id="hint">введите пароль_</span>
+  </label>
+  <svg id="lock" viewBox="0 0 34 44" aria-label="Заблокировано">
+    <path d="M7 20V12a10 10 0 0 1 20 0v8" fill="none" stroke="#fff" stroke-width="4"/>
+    <rect x="2" y="19" width="30" height="23" rx="3" fill="#fff"/>
+    <circle cx="17" cy="29" r="4" fill="#000"/><rect x="15.5" y="30" width="3" height="7" fill="#000"/>
+  </svg>
+</div>
+<div id="msg" aria-label="Осталось попыток"><span>3</span><span>2</span><span>1</span></div>
+<script>
+const $=id=>document.getElementById(id);
+const c=$('c'),x=c.getContext('2d'),pw=$('pw'),field=$('field'),gate=$('gate'),msg=$('msg');
+const PASS='ENGINE0';
+let W,H,R,open=0,openTo=0,tries=3,state='ask',idleT;
+let look={x:0,y:0},target={x:0,y:0},lastInput=0;
+const rnd=a=>a[Math.random()*a.length|0];
+const glyphs='01{}[]<>/\\=+*&|#$%;λΣπ∆∑';
+
+const vv=window.visualViewport;
+function resize(){
+  const d=Math.min(devicePixelRatio||1,2);
+  W=innerWidth;H=Math.round(vv?vv.height*vv.scale:innerHeight);
+  c.width=W*d;c.height=H*d;c.style.height=H+'px';x.setTransform(d,0,0,d,0,0);
+  document.documentElement.style.setProperty('--vh',H+'px');
+  R=Math.min(W*.4,H*.3,330);
+  target={x:W/2,y:H*.4};look={...target};
+}
+addEventListener('resize',resize);if(vv)vv.addEventListener('resize',resize);resize();
+setTimeout(()=>openTo=1,600);
+
+/* ASCII-глаз: рисуем в маленький буфер и переводим яркость в символы */
+const off=document.createElement('canvas'),o2=off.getContext('2d',{willReadFrequently:true});
+const ramp=' .,:;clodxkO0KXNW';
+let pos={x:0,y:0,r:0};
+function home(){
+  if(state!=='in')return{x:W/2,y:H*.4,r:R};
+  return W>H?{x:W*.77,y:H*.5,r:Math.min(W*.18,H*.4)}:{x:W/2,y:H*.84,r:Math.min(W*.36,H*.14)};
+}
+let prev=0,nextBlink=3000,gaze={x:0,y:0},spot=null,until=0,order=0;
+/* по очереди рассматривает панели голограммы */
+const route=[1,0,3,4,1,5,2,6,8,7];
+function study(t){
+  if(t>until){spot=document.querySelectorAll('.p')[route[order++%route.length]];until=t+2600+Math.random()*1800}
+  const b=$('hud').getBoundingClientRect(),p=spot.getBoundingClientRect();
+  const u=(p.left+p.width/2-b.left)/b.width-.5,v=(p.top+p.height/2-b.top)/b.height-.5;
+  const sx=Math.sin(t/900)*.025,sy=Math.sin(t/1300)*.012;
+  return W>H?[-.24+u*.24+sx,v*.3+sy]:[u*.4+sx,-.13+v*.12+sy];
+}
+function eye(t){
+  const h=home();
+  if(!pos.r)pos={...h};
+  for(const k in pos)pos[k]+=(h[k]-pos[k])*.07;
+  const{x:cx,y:cy,r}=pos;
+  const dt=Math.min(t-prev,60)||16;prev=t;
+  open+=Math.sign(openTo-open)*Math.min(Math.abs(openTo-open),dt/(openTo?1300:900));
+  const ease=v=>v*v*(3-2*v);
+  if(t>nextBlink+520)nextBlink=t+3500+Math.random()*3000;
+  const phase=(t-nextBlink)/520;
+  const lids=(phase>0&&phase<1&&openTo===1)?1-.95*Math.pow(Math.sin(phase*Math.PI),2):1;
+  const o=Math.max(ease(open)*lids,.01);
+  let wx,wy,speed;
+  if(state==='in'){[wx,wy]=study(t);speed=260}
+  else{
+    const dx=look.x=target.x-cx,dy=look.y=target.y-cy,len=Math.hypot(dx,dy)||1,k=Math.min(len/(r*1.5),1)/len;
+    wx=dx*k*.32;wy=dy*k*.17;speed=110;
+  }
+  const f=1-Math.exp(-dt/speed);
+  gaze.x+=(wx-gaze.x)*f;gaze.y+=(wy-gaze.y)*f;
+  const ix=gaze.x,iy=gaze.y;
+  const CW=Math.max(3.6,Math.min(6,r/38)),CH=CW*1.5;
+  const cols=Math.ceil(r*2.5/CW),rows=Math.ceil(r*1.7/CH);
+  off.width=cols;off.height=rows;
+  o2.translate(cols/2,rows/2);o2.scale(r/CW,r/CH);
+  const lid=()=>{o2.beginPath();o2.moveTo(-1,0);o2.quadraticCurveTo(-.1,-1.05*o,1,-.04);o2.quadraticCurveTo(.1,.85*o,-1,0)};
+  const circ=(a,b,rad,f)=>{o2.fillStyle=f;o2.beginPath();o2.arc(a,b,rad,0,7);o2.fill()};
+  o2.save();lid();o2.clip();
+  circ(0,0,1.2,'#333');
+  circ(ix,iy,.42,'#999');
+  o2.lineWidth=.022;
+  for(let i=0;i<56;i++){
+    const a=i/56*6.283+Math.sin(t/1400+i)*.05;
+    o2.strokeStyle=i%3?'#666':'#fff';o2.beginPath();
+    o2.moveTo(ix+Math.cos(a)*.17,iy+Math.sin(a)*.17);
+    o2.lineTo(ix+Math.cos(a)*.4,iy+Math.sin(a)*.4);o2.stroke();
+  }
+  o2.strokeStyle='#eee';o2.lineWidth=.05;o2.beginPath();o2.arc(ix,iy,.42,0,7);o2.stroke();
+  circ(ix,iy,.16,'#000');
+  o2.restore();
+  o2.strokeStyle='#fff';o2.lineWidth=.07;lid();o2.stroke();
+  o2.strokeStyle='#666';o2.lineWidth=.04;
+  [[-.34,1.1],[.3,.8]].forEach(([y,m])=>{o2.beginPath();o2.moveTo(-1.15,y*.25);o2.quadraticCurveTo(0,y*2*m,1.15,y*.2);o2.stroke()});
+  const d=o2.getImageData(0,0,cols,rows).data;
+  x.font=`bold ${CH}px monospace`;x.textAlign='left';x.textBaseline='top';
+  for(let j=0;j<rows;j++)for(let i=0;i<cols;i++){
+    const p=(j*cols+i)*4,v=d[p]*d[p+3]/65025;
+    if(v<.08)continue;
+    x.fillStyle=`rgba(255,255,255,${Math.min(1,v+.25)})`;
+    x.fillText(ramp[v*(ramp.length-1)|0],cx-r*1.25+i*CW,cy-r*.85+j*CH);
+  }
+}
+
+/* голограмма */
+const hex=n=>Array.from({length:n},()=>rnd('0123456789ABCDEF')).join('');
+const num=n=>Math.random()*n|0;
+const bar=v=>'#'.repeat(v/5|0).padEnd(20,'.');
+const g=id=>$(id).getContext('2d');
+let logs=[],net=[],tick=0,last=0;
+function fit(){
+  const h=$('hud'),land=W>H,bw=land?580:370,bh=land?590:640;
+  h.classList.toggle('tall',!land);
+  const k=Math.min((land?W*.56:W-12)/bw,(land?H*.94:H*.7)/bh);
+  h.style.transform=`translate(${land?W*.02:(W-bw*k)/2}px,${land?(H-bh*k)/2:6}px) scale(${k})`;
+}
+addEventListener('resize',fit);if(vv)vv.addEventListener('resize',fit);
+function dna(t){
+  const d=g('dna'),a=t/900;d.clearRect(0,0,248,330);
+  d.strokeStyle='#666';d.beginPath();d.arc(124,165,112,0,7);d.setLineDash([3,6]);d.stroke();d.setLineDash([]);
+  const pt=(i,s)=>[124+Math.cos(a+i*.38+s)*55,30+i*6.6+Math.sin(a+i*.38+s)*9];
+  [0,3.14].forEach(s=>{d.strokeStyle='#fff';d.lineWidth=2;d.beginPath();for(let i=0;i<42;i++)d.lineTo(...pt(i,s));d.stroke()});
+  d.lineWidth=1;d.strokeStyle='#aaa';
+  for(let i=0;i<42;i+=3){d.beginPath();d.moveTo(...pt(i,0));d.lineTo(...pt(i,3.14));d.stroke()}
+  $('yaw').textContent=`YAW ${(a*57%360).toFixed(1)}   PIT +20.1   V:104`;
+}
+function data(){
+  tick++;
+  logs.push(rnd([hex(2)+' '+hex(2)+' '+hex(2)+' '+hex(2),hex(3)+':  mov',hex(3)+':  xor',hex(3)+':  lea','00.'+num(900)+' 91.'+num(255)+'.'+num(255),'const buf = await','v.forEach((v,i)=>']));
+  logs=logs.slice(-22);$('log').textContent=logs.join('\n');
+  const cmd='root@void:~# status\nload   ['+bar(30+num(9))+']\nentropy['+bar(57)+']\nusage  ['+bar(41)+']\nnodes 6   tor hops 7   trace: none\n:~# 3d dna\nrender object -> DNA\n:~# decrypt vault.enc (AES-256-CBC)\nkey '+hex(24);
+  $('term').textContent=cmd.slice(0,tick*9);
+  $('cpu').textContent=[0,1,2,3].map(i=>{const v=num(30);return'C'+i+' '+'|'.repeat(v/3+1).padEnd(12)+v+'%'}).join('\n');
+  $('mem').textContent=[0,1,2,3].map(i=>(6790+i*4)+'  '+[hex(2),hex(2),hex(2),hex(2)].join(' ')).join('\n');
+  if(tick%12===1)$('nod').textContent=[0,1,2,3].map(()=>'45.'+num(255)+'.'+num(255)+' '+rnd(['ONLINE','ONLINE','HIDDEN'])).join('\n');
+  net.push(10+num(45));net=net.slice(-34);
+  let d=g('net');d.clearRect(0,0,136,68);d.fillStyle='#bbb';net.forEach((v,i)=>d.fillRect(i*4,68-v,3,v));
+  d=g('sig');d.clearRect(0,0,136,68);d.strokeStyle='#fff';d.beginPath();net.forEach((v,i)=>d.lineTo(i*4,34+Math.sin(i+tick)*v*.5));d.stroke();
+  const br=39+num(7);d=g('br');d.clearRect(0,0,136,68);d.strokeStyle=d.fillStyle='#fff';
+  d.beginPath();d.arc(68,48,40,3.14,6.28);d.stroke();d.beginPath();d.moveTo(68,48);
+  d.lineTo(68-Math.cos(br/100*3.14)*34,48-Math.sin(br/100*3.14)*34);d.stroke();
+  d.font='bold 16px monospace';d.textAlign='center';d.fillText(br,68,66);
+}
+let drawn=0,fed=0,offAt=0;
+/* «выключение телевизора»: веки закрылись, затем края сжимаются в точку */
+function tv(t){
+  const age=state==='locked'?t-offAt:0;
+  if(age<1100){eye(t);return}
+  const p=(age-1100)/600;
+  if(p>=1.5)return;
+  const cx=pos.x,cy=pos.y,k=Math.max(1-Math.min(p,1)**2*(3-2*Math.min(p,1)),.004);
+  if(p<.5){x.save();x.globalAlpha=1-p*2;x.translate(cx,0);x.scale(k,1);x.translate(-cx,0);eye(t);x.restore()}
+  x.save();x.fillStyle=x.shadowColor='#fff';x.shadowBlur=22;
+  if(p<1){const w=pos.r*2.1*k;x.fillRect(cx-w/2,cy-1.5,w,3)}
+  else{x.globalAlpha=(1.5-p)*2;x.beginPath();x.arc(cx,cy,4*(1.5-p)*2,0,7);x.fill()}
+  x.restore();
+}
+function loop(t){
+  if(t-drawn>(matchMedia('(pointer:coarse)').matches?32:15)){drawn=t;x.clearRect(0,0,W,H);tv(t)}
+  if(state==='in'){dna(t);if(t-fed>140){fed=t;data()}}
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+
+/* взгляд: за новым символом, иначе за мышью */
+addEventListener('pointermove',e=>{if(performance.now()-lastInput>1500&&state!=='wait')target={x:e.clientX,y:e.clientY}});
+
+function draw(){
+  field.querySelectorAll('.dot').forEach(d=>d.remove());
+  for(let i=0;i<pw.value.length;i++){
+    const d=document.createElement('span');d.className='dot';field.appendChild(d);
+  }
+  $('hint').style.display=pw.value?'none':'';
+}
+function lookAtLast(){
+  const el=field.querySelector('.dot:last-child')||field,r=el.getBoundingClientRect();
+  target={x:r.left+r.width/2,y:r.top+r.height/2};
+}
+pw.addEventListener('input',()=>{
+  draw();lookAtLast();lastInput=performance.now();
+  field.classList.remove('idle','bad');
+  clearTimeout(idleT);
+  idleT=setTimeout(()=>{if(state==='ask')field.classList.add('idle')},1500);
+});
+pw.addEventListener('keydown',e=>{
+  if(e.key!=='Enter'||!pw.value||state!=='ask')return;
+  if(pw.value===PASS){
+    state='wait';
+    pw.disabled=true;field.classList.remove('idle');openTo=0;pw.blur();
+    setTimeout(()=>{openTo=1;state='in';until=0;gate.style.display=msg.style.display='none';$('hud').style.display='block';fit()},1300);
+    return;
+  }
+  msg.children[2-(--tries)].className='used';pw.value='';draw();
+  field.classList.remove('bad','idle');void field.offsetWidth;field.classList.add('bad');
+  if(tries){
+    
+    setTimeout(()=>{if(state==='ask'){field.classList.remove('bad');field.classList.add('idle')}},900);
+  }else{
+    state='locked';openTo=0;offAt=performance.now();pw.disabled=true;pw.blur();
+    gate.classList.add('locked');field.classList.remove('bad');
+    $('hint').textContent='заблокировано';
+    
+  }
+});
+pw.focus();
+</script>
+</body>
+</html>
